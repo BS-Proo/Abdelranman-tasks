@@ -1,0 +1,343 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -64,
+        1104
+      ],
+      "id": "0abaa0ed-3309-402a-94cc-79e7c4b9d997",
+      "name": "Telegram Trigger2",
+      "webhookId": "61e6fe71-1a22-461c-8cfa-ffc3960f3698",
+      "credentials": {
+        "telegramApi": {
+          "id": "hukRkuOUWP1jz9zz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. هنسحب النص اللي العميل بعته في التلجرام\nconst message = $input.first().json.message.text;\n\n// 2. هنفصل الجملة بناءً على المسافة اللي بين الكلمتين\nconst parts = message.split(' ');\n\n// 3. هنتأكد إن الجملة فعلاً مقسومة لحتتين (الاسم والنسبة)\nif (parts.length >= 2) {\n  const productName = parts[0]; // الكلمة الأولى (Lenovo)\n  const percentageText = parts[1]; // الكلمة التانية (10%)\n  \n  // 4. هنشيل علامة % من الرقم عشان نعرف نحسب بيه بعدين\n  const percentageNumber = parseFloat(percentageText.replace('%', ''));\n\n  // 5. هنخرج البيانات دي للنود اللي بعدها مترتبة ونظيفة\n  return {\n    json: {\n      product: productName,\n      percentage: percentageNumber\n    }\n  };\n} else {\n  // لو العميل بعت رسالة غلط مفيهاش مسافة\n  return {\n    json: {\n      error: \"صيغة غير صحيحة، يرجى كتابة اسم المنتج ثم النسبة\"\n    }\n  };\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        1104
+      ],
+      "id": "bea495b2-52d1-4aef-b39a-d0951abbd3f9",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk",
+          "mode": "list",
+          "cachedResultName": "test",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "الورقة1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Product",
+              "lookupValue": "={{ $json.product }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        384,
+        1104
+      ],
+      "id": "a08b82bd-f983-4719-914c-16fea677d363",
+      "name": "Get row(s) in sheet1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VxMPLbErMeYuTZ4U",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "2427e03d-44c3-4fc1-8f04-923e58b6df0d",
+              "name": "new_price",
+              "value": "={{ $json[\"Current price\"] + ($json[\"Current price\"] * $('Code in JavaScript').first().json.percentage / 100) }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        880,
+        1088
+      ],
+      "id": "0bc1a88c-b6f9-47a0-893f-7c743ff55cec",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk",
+          "mode": "list",
+          "cachedResultName": "test",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "الورقة1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Product": "={{ $json.Product }}",
+            "Current price": "={{ $json.new_price }}"
+          },
+          "matchingColumns": [
+            "Product"
+          ],
+          "schema": [
+            {
+              "id": "Product",
+              "displayName": "Product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Current price",
+              "displayName": "Current price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1024,
+        1088
+      ],
+      "id": "717c0c61-d519-48f1-a23f-2d498ddcfce0",
+      "name": "Update row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "VxMPLbErMeYuTZ4U",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "b48b13a6-7712-4ad1-b167-c41e33f0a900",
+              "leftValue": "={{ $json.Product }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        608,
+        1104
+      ],
+      "id": "e520dbaf-0905-44b1-ab38-c05ae3188145",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger2').item.json.message.chat.id }}",
+        "text": "=تم تحديث السعر بنجاح ✅{{ $('Telegram Trigger2').item.json.message.text }}\n",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1216,
+        1088
+      ],
+      "id": "28706cf0-9177-4f16-90d4-f4801bb4efbd",
+      "name": "Send a text message2",
+      "webhookId": "e5a0737b-b43b-417b-86c8-dde72e972346",
+      "credentials": {
+        "telegramApi": {
+          "id": "hukRkuOUWP1jz9zz",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger2').item.json.message.chat.id }}",
+        "text": "لم يتم الاستعلام عن المنتج ❌ يرجى التأكد من كتابة الاسم بشكل صحيح.   ",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        1296
+      ],
+      "id": "bcc08b48-f53c-47f0-a84e-47779939755e",
+      "name": "Send a text message3",
+      "webhookId": "ff49fa68-aea2-4810-9a41-be0ec5efce06",
+      "credentials": {
+        "telegramApi": {
+          "id": "hukRkuOUWP1jz9zz",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger2": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet1": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send a text message2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a50bb8e0da97296e77456f4fec340741ff127efc2f7caaea9f66bf975e7764a4"
+  }
+}
