@@ -1,0 +1,261 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "download": true
+        }
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -16,
+        0
+      ],
+      "id": "1bcf8b40-f97b-4faf-aebe-81212fb5bb8c",
+      "name": "Telegram Trigger",
+      "webhookId": "971f8972-6bfe-4e86-973f-2d175d5c5b02",
+      "credentials": {
+        "telegramApi": {
+          "id": "AZWR5G6uUZy6FUFK",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        176,
+        0
+      ],
+      "id": "0bcfc46b-df2b-4845-a13c-8ccb30efbf59",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Please read the following student report text and extract the details into a strict JSON format containing:\n- student_name\n- course_name\n- final_grade\n- status (Rule: If the final_grade is less than 50%, output \"Failed\". Otherwise, output \"Passed\")\n\nReport Text:{{ $json.text }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        352,
+        0
+      ],
+      "id": "18de66bd-4106-4b57-bd8b-299fee977919",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        352,
+        176
+      ],
+      "id": "7cb2a5a9-2c22-4750-9576-7f05685881b6",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vK3RJmRda9kgnxfM",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// جلب جميع الملفات الأصلية من خطوة التلجرام الأولى\nconst telegramItems = $(\"Telegram Trigger\").all();\n\nreturn $input.all().map((item, index) => {\n  // 1. تنظيف مخرجات الذكاء الاصطناعي\n  const rawOutput = item.json.output || \"\";\n  const cleanJsonString = rawOutput.replace(/```json/g, '').replace(/```/g, '').trim();\n  \n  let parsedData = {};\n  try {\n    parsedData = JSON.parse(cleanJsonString);\n  } catch(e) {\n    parsedData = { student_name: \"Unknown\", course_name: \"Unknown\", final_grade: \"0%\", status: \"Failed\" };\n  }\n  \n  // 2. ربط بيانات الطالب بالملف الأصلي الخاص به من التلجرام\n  const originalBinary = telegramItems[index] ? telegramItems[index].binary : {};\n\n  return {\n    json: parsedData,\n    binary: originalBinary\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "80081925-904f-4e10-9452-3b3db170581d",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "49f7c427-3650-4520-909d-2900f980a6bb",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "Passed",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        848,
+        0
+      ],
+      "id": "4f45d2c7-4972-4ecd-b817-671f73634e45",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "abdo.com.mohsen@gmail.com",
+        "subject": "=مبروك النجاح! 🎓 نتيجة الطالب: {{ $json.student_name }} - {{ $json.course_name }}",
+        "message": "=<!DOCTYPE html>\n<html dir=\"rtl\" lang=\"ar\">\n<head>\n  <meta charset=\"UTF-8\">\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; color: #333; }\n    .card { max-width: 600px; background: #ffffff; margin: 0 auto; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }\n    .header { background: #166534; color: #ffffff; text-align: center; padding: 25px 20px; }\n    .header h1 { margin: 0; font-size: 22px; font-weight: 700; }\n    .content { padding: 30px 25px; line-height: 1.6; }\n    .status-badge { display: inline-block; background-color: #dcfce7; color: #15803d; padding: 6px 18px; border-radius: 20px; font-weight: bold; font-size: 14px; margin-bottom: 20px; }\n    .result-table { width: 100%; border-collapse: collapse; margin: 20px 0; }\n    .result-table th, .result-table td { padding: 12px 15px; border-bottom: 1px solid #edf2f7; text-align: right; }\n    .result-table th { background-color: #f8fafc; color: #64748b; font-size: 14px; }\n    .footer { background: #f8fafc; text-align: center; padding: 15px; font-size: 12px; color: #94a3b8; border-top: 1px solid #edf2f7; }\n  </style>\n</head>\n<body>\n  <div class=\"card\">\n    <div class=\"header\">\n      <h1>إشعار النتيجة والشهادة الأكاديمية</h1>\n    </div>\n    <div class=\"content\">\n      <div class=\"status-badge\">النتيجة النهائية: ناجح (Passed) ✅</div>\n      <p>عزيزي/عزيزتي <b>{{ $json.student_name }}</b>،</p>\n      <p>يسعدنا إبلاغك بنجاحك في التقييم النهائي بعد مراجعة تقرير الأداء الخاص بك. نتمنى لك دوام التوفيق والتميز.</p>\n      \n      <table class=\"result-table\">\n        <tr>\n          <th>اسم الطالب</th>\n          <td><b>{{ $json.student_name }}</b></td>\n        </tr>\n        <tr>\n          <th>الدورة التدريبية</th>\n          <td>{{ $json.course_name }}</td>\n        </tr>\n        <tr>\n          <th>الدرجة النهائية</th>\n          <td><b style=\"color: #166534;\">{{ $json.final_grade }}</b></td>\n        </tr>\n      </table>\n\n      <p>تجد شهادة التقدير وتقرير النتيجة مرفقاً مع هذا الإيميل.</p>\n    </div>\n    <div class=\"footer\">\n      هذا إيميل آلي مرسل من نظام الأوتوميشن الأكاديمي.\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {}
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        -64
+      ],
+      "id": "364071c8-231b-4b61-a2b4-957f1d309c84",
+      "name": "Send a message",
+      "webhookId": "9ad463b3-fcc9-4014-9ba3-5e921631bc80",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "vvvkeqXLDA4FqgbO",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "abdo.com.mohsen@gmail.com",
+        "subject": "=إشعار النتيجة وموعد اختبار الإعادة: {{ $json.student_name }} - {{ $json.course_name }}",
+        "message": "=<!DOCTYPE html>\n<html dir=\"rtl\" lang=\"ar\">\n<head>\n  <meta charset=\"UTF-8\">\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; color: #333; }\n    .card { max-width: 600px; background: #ffffff; margin: 0 auto; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }\n    .header { background: #991b1b; color: #ffffff; text-align: center; padding: 25px 20px; }\n    .header h1 { margin: 0; font-size: 22px; font-weight: 700; }\n    .content { padding: 30px 25px; line-height: 1.6; }\n    .status-badge { display: inline-block; background-color: #fee2e2; color: #991b1b; padding: 6px 18px; border-radius: 20px; font-weight: bold; font-size: 14px; margin-bottom: 20px; }\n    .result-table { width: 100%; border-collapse: collapse; margin: 20px 0; }\n    .result-table th, .result-table td { padding: 12px 15px; border-bottom: 1px solid #edf2f7; text-align: right; }\n    .result-table th { background-color: #f8fafc; color: #64748b; font-size: 14px; }\n    .alert-box { background-color: #fffbeeb; border-right: 4px solid #f59e0b; padding: 15px; margin: 20px 0; border-radius: 4px; font-size: 14px; line-height: 1.5; }\n    .footer { background: #f8fafc; text-align: center; padding: 15px; font-size: 12px; color: #94a3b8; border-top: 1px solid #edf2f7; }\n  </style>\n</head>\n<body>\n  <div class=\"card\">\n    <div class=\"header\">\n      <h1>إشعار النتيجة الأكاديمية</h1>\n    </div>\n    <div class=\"content\">\n      <div class=\"status-badge\">يتطلب إعادة اختبار (Retake Required) ⚠️</div>\n      <p>عزيزي/عزيزتي <b>{{ $json.student_name }}</b>،</p>\n      <p>نحيطكم علماً بظهور تقرير التقييم الخاص بالدورة التدريبية وفق البيانات التالية:</p>\n      \n      <table class=\"result-table\">\n        <tr>\n          <th>اسم الطالب</th>\n          <td><b>{{ $json.student_name }}</b></td>\n        </tr>\n        <tr>\n          <th>الدورة التدريبية</th>\n          <td>{{ $json.course_name }}</td>\n        </tr>\n        <tr>\n          <th>الدرجة المحققة</th>\n          <td><b style=\"color: #991b1b;\">{{ $json.final_grade }}</b></td>\n        </tr>\n      </table>\n\n      <div class=\"alert-box\">\n        <b>تنبيه أكاديمي:</b> تتطلب هذه النتيجة دخول اختبار الإعادة (Retake Exam). فريق الدعم الأكاديمي متاح لمساعدتك ومراجعة نقاط التحسين قبل الموعد القادم.\n      </div>\n\n      <p>يرجى التواصل مع القسم الأكاديمي عبر الرد على هذا الإيميل لتحديد الموعد المناسب لنسخة الإعادة.</p>\n    </div>\n    <div class=\"footer\">\n      هذا إيميل آلي مرسل من نظام الأوتوميشن الأكاديمي.\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {}
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        128
+      ],
+      "id": "c3e1433d-3732-4afa-83da-7adca36f6914",
+      "name": "Send a message1",
+      "webhookId": "97b043eb-fc05-42f6-979c-97f367fe88fa",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "vvvkeqXLDA4FqgbO",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4ad333cedd552c0ce53eeee832d481e04062fafbc3365e8174788b0580148565"
+  }
+}
