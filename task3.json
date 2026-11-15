@@ -1,0 +1,581 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Feedback",
+        "formDescription": "Feedback",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name"
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email"
+            },
+            {
+              "fieldLabel": "Phone",
+              "fieldType": "number"
+            },
+            {
+              "fieldLabel": "Feedback",
+              "fieldType": "textarea"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        -416,
+        -112
+      ],
+      "id": "b48ed48a-5198-4cde-8331-bf93930b2af4",
+      "name": "On form submission",
+      "webhookId": "2850b185-f782-4ef1-a9b4-da526622d214"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Evaluate the overall sentiment of the following customer feedback. You must return strictly raw JSON (no markdown formatting, no backticks) as an array of objects with these exact keys:\n- \"feedback\": The original feedback text unchanged.\n- \"action\": A specific, actionable one-sentence recommendation for the team (in the same language as the feedback).\n- \"status\": Classified strictly as \"positive\" or \"negative\".\n- \"priority\": Classified as \"high\" (urgent issues like payment, login, or reservation failures), \"neutral\" (minor suggestions), or \"low\" (positive feedback).\n\nFeedback:\n{{ $json.Feedback }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -192,
+        -112
+      ],
+      "id": "646f617a-e67e-48e2-b6a9-08afd9ddfb14",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -192,
+        48
+      ],
+      "id": "65ae7340-9ce0-44a2-bcdb-96d45fc4f914",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "vK3RJmRda9kgnxfM",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const rawText = item.json.output || item.json.text || \"\";\n  // تنظيف احتياطي في حال أخطأ الذكاء الاصطناعي ووضع Markdown\n  const cleanJsonString = rawText.replace(/```json/g, '').replace(/```/g, '').trim();\n  \n  let parsedData = [];\n  try {\n    parsedData = JSON.parse(cleanJsonString);\n  } catch(e) {\n    parsedData = [{ status: \"negative\", priority: \"high\", action: \"Review manually\", feedback: \"\" }];\n  }\n  \n  return {\n    json: parsedData[0] // استخراج أول عنصر من الـ Array للدمج\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        -112
+      ],
+      "id": "c7e5eea8-0b8a-44f7-8f5a-4887a0b2363a",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        176,
+        -256
+      ],
+      "id": "1e4b4fb0-533f-417b-ab2b-ca974840ccd6",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk",
+          "mode": "list",
+          "cachedResultName": "test",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1390489557,
+          "mode": "list",
+          "cachedResultName": "good",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit#gid=1390489557"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $('Merge').item.json.Name }}",
+            "email": "={{ $('Merge').item.json.Email }}",
+            "feedback": "={{ $('Merge').item.json.Feedback }}",
+            "action": "={{ $('Merge').item.json.action }}",
+            "priority": "={{ $('Merge').item.json.priority }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        688,
+        -336
+      ],
+      "id": "a44ae3ff-420b-4f09-9748-76f2d17367ad",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XzuFL0BmRx90p7nZ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "4cc51201-9499-4b1c-a1d2-10958542cf20",
+              "leftValue": "={{ $('Merge').item.json.status }}",
+              "rightValue": "positive",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        496,
+        -256
+      ],
+      "id": "f87902fb-7b29-45b4-9e31-7924afde3184",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Merge').item.json.Email }}",
+        "subject": "=شكراً لتقييمك ومشاركتنا تجربتك | {{ $('Merge').item.json.Name }}",
+        "message": "=<!DOCTYPE html>\n<html dir=\"rtl\" lang=\"ar\">\n<head>\n  <meta charset=\"UTF-8\">\n  <style>\n    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6; margin: 0; padding: 30px 15px; color: #1f2937; }\n    .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); border: 1px solid #e5e7eb; }\n    .header { background-color: #0f172a; padding: 28px 30px; text-align: center; border-bottom: 4px solid #10b981; }\n    .logo { max-height: 45px; margin-bottom: 10px; }\n    .header-title { color: #ffffff; margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.3px; }\n    .body-content { padding: 35px 30px; line-height: 1.8; font-size: 15px; }\n    .greeting { font-size: 17px; font-weight: 700; color: #0f172a; margin-bottom: 15px; }\n    .quote-box { background-color: #f8fafc; border-right: 4px solid #10b981; padding: 15px 20px; margin: 22px 0; border-radius: 4px; color: #475569; font-style: italic; }\n    .signature { margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; font-size: 14px; color: #4b5563; }\n    .footer { background-color: #f9fafb; padding: 18px 30px; text-align: center; font-size: 12px; color: #9ca3af; border-top: 1px solid #e5e7eb; }\n  </style>\n</head>\n<body>\n  <div class=\"container\">\n    <div class=\"header\">\n      <img src=\"data:image/jpeg;base64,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\" alt=\"Company Logo\" class=\"logo\">\n      <h1 class=\"header-title\">تقدير وشكر على ثقتكم</h1>\n    </div>\n    <div class=\"body-content\">\n      <div class=\"greeting\">السيد/ة {{ $('Merge').item.json.Name }} المحترم/ة،</div>\n      <p>تحية طيبة وبعد،</p>\n      <p>نتقدم إليكم بجزيل الشكر والامتنان على تخصيص جزء من وقتكم لمشاركتنا تقييمكم الإيجابي. إن رضاكم عن مستوى الخدمة يمثل أولويتنا القصوى والدافع الأساسي لفريقنا لمواصلة التطوير والارتقاء بمعايير الجودة.</p>\n      \n      <div class=\"quote-box\">\n        \"{{ $('Merge').item.json.Feedback }}\"\n      </div>\n\n      <p>نعتز بثقتكم المستمرة، ونتطلع دائماً إلى خدمتكم وتقديم تجربة استثنائية تفوق توقعاتكم في كل تعامل قادم.</p>\n      \n      <div class=\"signature\">\n        وتفضلوا بقبول فائق الاحترام والتقدير،<br>\n        <strong>إدارة تجربة العملاء</strong>\n      </div>\n    </div>\n    <div class=\"footer\">\n      هذه الرسالة صادرة بشكل آلي من نظام إدارة جودة الخدمات.\n    </div>\n  </div>\n</body>\n</html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        912,
+        -336
+      ],
+      "id": "4097e9ab-fe8b-481e-831a-364b1d9d1a3b",
+      "name": "Send a message",
+      "webhookId": "7b25e3dd-c05c-406f-b31f-51cf1d2cfe5a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "vvvkeqXLDA4FqgbO",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Merge').item.json.Email }}",
+        "subject": "=بخصوص ملاحظاتكم المسجلة لدينا | متابعة فريق الدعم - {{ $('Merge').item.json.Name }}",
+        "message": "=<!DOCTYPE html> <html dir=\"rtl\" lang=\"ar\"> <head>   <meta charset=\"UTF-8\">   <style>     body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6; margin: 0; padding: 30px 15px; color: #1f2937; }     .container { max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); border: 1px solid #e5e7eb; }     .header { background-color: #0f172a; padding: 28px 30px; text-align: center; border-bottom: 4px solid #dc2626; }     .logo { max-height: 45px; margin-bottom: 10px; }     .header-title { color: #ffffff; margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.3px; }     .body-content { padding: 35px 30px; line-height: 1.8; font-size: 15px; }     .greeting { font-size: 17px; font-weight: 700; color: #0f172a; margin-bottom: 15px; }     .status-card { background-color: #fef2f2; border: 1px solid #fecaca; border-right: 4px solid #dc2626; padding: 16px 20px; margin: 22px 0; border-radius: 6px; font-size: 14px; color: #7f1d1d; }     .signature { margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; font-size: 14px; color: #4b5563; }     .footer { background-color: #f9fafb; padding: 18px 30px; text-align: center; font-size: 12px; color: #9ca3af; border-top: 1px solid #e5e7eb; }   </style> </head> <body>   <div class=\"container\">     <div class=\"header\">       <img src=\"https://via.placeholder.com/160x45/0f172a/ffffff?text=COMPANY+LOGO\" alt=\"Company Logo\" class=\"logo\">       <h1 class=\"header-title\">إشعار استلام ومتابعة ملاحظاتكم</h1>     </div>     <div class=\"body-content\">       <div class=\"greeting\">السيد/ة {{ $('Merge').item.json.Name }} المحترم/ة،</div>       <p>تحية طيبة وبعد،</p>       <p>نود أن نعرب لكم عن خالص اعتذارنا عن التجربة غير المرضية التي واجهتموها مؤخراً. نحن نأخذ جميع ملاحظات عملائنا على محمل الجد، ونأسف لعدم تلبية مستوى الجودة الذي تتوقعونه منا.</p>              <div class=\"status-card\">         <strong>حالة الطلب: قيد المراجعة العاجلة</strong><br>         تم تصعيد ملاحظتكم مباشرة إلى الفريق المختص للتحقيق في أسباب المشكلة واتخاذ الإجراءات التصحيحية اللازمة.       </div>        <p>سيتواصل معكم أحد ممثلي قسم دعم العملاء في أقرب وقت ممكن عبر بيانات الاتصال المسجلة لدينا لمتابعة الأمر معكم شخصياً وضمان معالجته بالكامل.</p>              <div class=\"signature\">         شاكرين لكم سعة صدركم وتفهمكم،<br>         <strong>فريق الدعم الفني وضمان الجودة</strong>       </div>     </div>     <div class=\"footer\">       هذه الرسالة صادرة بشكل آلي من نظام متابعة شكاوى العملاء.     </div>   </div> </body> </html>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        928,
+        -128
+      ],
+      "id": "ea920218-b266-4ff0-9081-3c8125ab0e8e",
+      "name": "Send a message1",
+      "webhookId": "dc12c534-c394-4157-aa7d-a2bab6e63851",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "vvvkeqXLDA4FqgbO",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk",
+          "mode": "list",
+          "cachedResultName": "test",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 64281163,
+          "mode": "list",
+          "cachedResultName": "الورقة4",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit#gid=64281163"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "phone": "={{ $('Merge').item.json.Phone }}",
+            "name": "={{ $('Merge').item.json.Name }}",
+            "action": "={{ $('Merge').item.json.action }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        704,
+        -128
+      ],
+      "id": "8f651d2a-6864-4e12-aa64-0444be1e14c0",
+      "name": "Append row in sheet1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XzuFL0BmRx90p7nZ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk",
+          "mode": "list",
+          "cachedResultName": "test",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "الورقة1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "name": "={{ $json.Name }}",
+            "email": "={{ $json.Email }}",
+            "feedback": "={{ $json.Feedback }}",
+            "action": "={{ $json.action }}",
+            "priority": "={{ $json.priority }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "feedback",
+              "displayName": "feedback",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        352,
+        -256
+      ],
+      "id": "4cc021e4-4216-454a-a2a8-3a9eadf3b360",
+      "name": "Append row in sheet2",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "XzuFL0BmRx90p7nZ",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Append row in sheet1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        []
+      ]
+    },
+    "Send a message1": {
+      "main": [
+        []
+      ]
+    },
+    "Append row in sheet1": {
+      "main": [
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet2": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4ad333cedd552c0ce53eeee832d481e04062fafbc3365e8174788b0580148565"
+  }
+}
