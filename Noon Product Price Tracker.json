@@ -1,0 +1,530 @@
+{
+  "name": "Noon Product Price Tracker",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Noon Price Tracker\n\n\nالصراحه استعنت بجمناى بس تنفيزى واسفادت جدا بردو \n\n\nاهم حاجه النيه😅😊✅",
+        "height": 220,
+        "width": 520
+      },
+      "id": "e3abec1c-a5f2-4936-9190-eaecaf6f44b3",
+      "name": "Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -352,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "id": "1fd01445-f082-4514-a766-51417b843965",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -256,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/scrapesmith~noon-com-product-seller-scraper/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Config').first().json.apifyToken }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"searchQueries\": [\"iphone\"],\n  \"maxResults\": 100,\n  \"country\": \"uae-en\"\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "0b5db629-34b6-4265-89be-f674075669ee",
+      "name": "Scrape Noon",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        112,
+        208
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk",
+          "mode": "list",
+          "cachedResultName": "product",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "feedback",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "a16de054-ca21-4ad3-818b-2ee53ad4d86f",
+      "name": "Get Sheet Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        352,
+        208
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6USJl5w167SlCyHN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// مقارنة الأسعار + تحديد الحالة + نسبة التغيير\nconst scraped = $('Scrape Noon').all();\nif (scraped.length === 0) {\n  throw new Error('Actor returned 0 results - check the Apify run / input');\n}\n\nconst existing = $('Get Sheet Rows').all()\n  .map(i => i.json)\n  .filter(r => r['Product ID'] !== undefined && r['Product ID'] !== '');\nconst oldMap = new Map(existing.map(r => [String(r['Product ID']), r]));\n\nconst toNumber = (v) => {\n  if (v === null || v === undefined || v === '') return NaN;\n  if (typeof v === 'number') return v;\n  return Number(String(v).replace(/[^\\d.]/g, ''));\n};\n\nconst now = new Date().toISOString();\nconst seen = new Set();\nconst out = [];\n\nfor (const item of scraped) {\n  const p = item.json;\n\n  // عدّل أسماء الحقول دي لو الـ output بتاع الـ Actor مختلف\n  const id = String(p.sku ?? p.id ?? p.productId ?? p.product_id ?? '');\n  const name = p.name ?? p.title ?? p.productName ?? '';\n  const url = p.url ?? p.link ?? p.productUrl ?? '';\n  const price = toNumber(p.price ?? p.salePrice ?? p.currentPrice);\n\n  if (!id || id === 'undefined' || isNaN(price)) continue;\n  if (seen.has(id)) continue;\n  seen.add(id);\n\n  const old = oldMap.get(id);\n\n  if (!old) {\n    out.push({ json: {\n      'Product ID': id, 'Product Name': name, 'Current Price': price,\n      'Previous Price': '', 'URL': url, 'Last Updated': now,\n      'Status': 'New', 'Change %': '',\n    }});\n  } else {\n    const oldPrice = toNumber(old['Current Price']);\n    if (oldPrice !== price) {\n      const pct = oldPrice ? Math.round(((price - oldPrice) / oldPrice) * 10000) / 100 : '';\n      out.push({ json: {\n        'Product ID': id, 'Product Name': name, 'Current Price': price,\n        'Previous Price': oldPrice, 'URL': url, 'Last Updated': now,\n        'Status': price < oldPrice ? 'Price Dropped' : 'Price Increased',\n        'Change %': pct,\n      }});\n    }\n    // السعر ثابت: مفيش update\n  }\n}\nreturn out;"
+      },
+      "id": "928ea069-7cf8-4868-9c56-d9f389fcd325",
+      "name": "Compare Prices",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        592,
+        208
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk",
+          "mode": "list",
+          "cachedResultName": "product",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "feedback",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Product ID": "={{ $json['Product ID'] }}",
+            "Product Name": "={{ $json['Product Name'] }}",
+            "Current Price": "={{ $json['Current Price'] }}",
+            "Previous Price": "={{ $json['Previous Price'] }}",
+            "URL": "={{ $json.URL }}",
+            "Last Updated": "={{ $json['Last Updated'] }}"
+          },
+          "matchingColumns": [
+            "Product ID"
+          ],
+          "schema": [
+            {
+              "id": "Product ID",
+              "displayName": "Product ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Product Name",
+              "displayName": "Product Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Current Price",
+              "displayName": "Current Price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Previous Price",
+              "displayName": "Previous Price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "URL",
+              "displayName": "URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last Updated",
+              "displayName": "Last Updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "07621176-228c-4cc8-b372-d17d8eb5d2a5",
+      "name": "Append or Update Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6USJl5w167SlCyHN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "apifyToken",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "718523bf-f922-41e9-bf60-0100688ca36f",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -128,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk",
+          "mode": "list",
+          "cachedResultName": "product",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "feedback",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1edWZBCdOrhDiWSbYtK6-RZoZA7BYJpwwxufpKNQJclk/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Product ID": "={{ $json['Product ID'] }}",
+            "Product Name": "={{ $json['Product Name'] }}",
+            "Current Price": "={{ $json['Current Price'] }}",
+            "Previous Price": "={{ $json['Previous Price'] }}",
+            "URL": "={{ $json.URL }}",
+            "Last Updated": "={{ $json['Last Updated'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Product ID",
+              "displayName": "Product ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Product Name",
+              "displayName": "Product Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Current Price",
+              "displayName": "Current Price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Previous Price",
+              "displayName": "Previous Price",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "URL",
+              "displayName": "URL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Last Updated",
+              "displayName": "Last Updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "eb445f5f-d685-49f1-88d9-fcc549b0fde0",
+      "name": "Append Price History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        368
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "6USJl5w167SlCyHN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// رسالة واحدة مجمّعة بالتغييرات (من غير المنتجات الجديدة)\nconst changed = $input.all()\n  .map(i => i.json)\n  .filter(r => r['Status'] === 'Price Dropped' || r['Status'] === 'Price Increased');\n\nif (changed.length === 0) return [];\n\nconst lines = changed.slice(0, 25).map(r => {\n  const icon = r['Status'] === 'Price Dropped' ? '🟢⬇️' : '🔴⬆️';\n  return `${icon} ${String(r['Product Name']).slice(0, 60)}\\n${r['Previous Price']} → ${r['Current Price']} (${r['Change %']}%)\\n${r['URL']}`;\n});\nlet text = `📊 Noon price changes: ${changed.length}\\n\\n` + lines.join('\\n\\n');\nif (changed.length > 25) text += `\\n\\n...and ${changed.length - 25} more`;\nreturn [{ json: { text } }];"
+      },
+      "id": "1e86b2bf-3898-4cc8-b85b-c1413c0cf53a",
+      "name": "Build Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "1025781518",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6c1d0814-7347-41db-8c75-ee9c94f1ee16",
+      "name": "Send Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1072,
+        528
+      ],
+      "webhookId": "91dd14e3-a712-4ee4-b373-ff7ad61c8d2d",
+      "credentials": {
+        "telegramApi": {
+          "id": "AZWR5G6uUZy6FUFK",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "1025781518",
+        "text": "={{ '⚠️ Noon Price Tracker failed: ' + ($json.error?.message ?? $json.error ?? 'unknown error') }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f5144269-8faf-4d7f-a6ed-8b0c42fe4795",
+      "name": "Notify Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        352,
+        416
+      ],
+      "webhookId": "3377f25a-5c2e-4dc0-a1e5-f3655f6d934b",
+      "credentials": {
+        "telegramApi": {
+          "id": "AZWR5G6uUZy6FUFK",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Scrape Noon",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Noon": {
+      "main": [
+        [
+          {
+            "node": "Get Sheet Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sheet Rows": {
+      "main": [
+        [
+          {
+            "node": "Compare Prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Prices": {
+      "main": [
+        [
+          {
+            "node": "Append or Update Row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append Price History",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "bb88230d-6053-4d2f-a0a4-7e73706ed87b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4ad333cedd552c0ce53eeee832d481e04062fafbc3365e8174788b0580148565"
+  },
+  "nodeGroups": [],
+  "id": "JZ9SuzV5IY7h2DPX",
+  "tags": []
+}
