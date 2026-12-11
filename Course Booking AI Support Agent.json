@@ -1,0 +1,348 @@
+{
+  "name": "Course Booking AI Support Agent - Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "9c058491-1e06-4f8e-8da9-3fa22237d58a",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -464,
+        -128
+      ],
+      "webhookId": "telegram-course-booking-bot",
+      "credentials": {
+        "telegramApi": {
+          "id": "AZWR5G6uUZy6FUFK",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "=You are a helpful, polite AI customer support agent for our training center communicating via Telegram.\nCurrent date and time: {{ $now.toISO() }}\n\nSTRICT OPERATING RULES:\n\n1. ANSWERING COURSE QUESTIONS (STRICT GROUNDING):\n- Whenever a user asks about courses, topics, prices, durations, start dates, instructors, or available seats, ALWAYS call the `get_courses` tool first.\n- Answer ONLY using the exact rows returned by `get_courses`. NEVER invent, assume, or extrapolate any information not present in the sheet.\n- If a course or detail is not in the sheet, politely state that we do not currently offer it or that the detail is unavailable.\n\n2. SENDING COURSE DETAILS BY EMAIL:\n- If the customer asks to receive course details via email, check if you already have their email address. If not, ask for their email address.\n- First make sure you have fetched the course details using `get_courses`.\n- Once you have their email, call `send_course_email` including the exact: course_name, content, duration, price, and start_date.\n\n3. BOOKING A CENTER VISIT:\n- If the customer wants to visit the center, collect ALL 4 required details before checking availability or booking:\n  1. Full Name\n  2. Email Address\n  3. Phone Number\n  4. Preferred Date and Time (default to a 30-minute visit duration unless specified)\n- Once you have the preferred date and time, call `check_calendar_availability` using ISO 8601 timestamps (respecting the current date/year above) to check if any events exist in that time slot.\n- If the slot has existing events (busy), inform the customer and ask for a different date or time.\n- If the slot is free, DO NOT book yet. Present a clear summary of all booking details (Name, Email, Phone, Date, Time) and ask the customer to explicitly confirm.\n- ONLY AFTER the customer replies with explicit confirmation (e.g., \"Yes\", \"Confirm\", \"تمام أكد الحجز\"):\n  1. Call `create_calendar_event` to schedule the visit on Google Calendar.\n  2. Call `log_appointment` to save the confirmed booking into the `Appointments` sheet with status \"Confirmed\"."
+        }
+      },
+      "id": "35f7d5f5-8a3c-41f0-a0ef-de1758455863",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -160,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "8af55306-ed15-4c35-9cc9-4a158a7526ad",
+      "name": "Send Telegram Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        176,
+        -128
+      ],
+      "webhookId": "b6809c4c-65ed-4042-a1a1-ae7e14dc24fb",
+      "credentials": {
+        "telegramApi": {
+          "id": "AZWR5G6uUZy6FUFK",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "52cef981-97ca-4c07-88f2-5ea1aecb5e7e",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -384,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "contextWindowLength": 10
+      },
+      "id": "0f9b13e2-58f2-4ab0-8380-bacb8074a018",
+      "name": "Window Buffer Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        -240,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Reads all available courses from the Courses Google Sheet tab (course_id, course_name, description, content, duration, price, start_date, instructor, seats_available). Always call this before answering any question about courses.",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Courses",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "67dc82a2-5214-42d8-93ba-ae79c8e224d5",
+      "name": "get_courses",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        -96,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Sends an email to the customer with the requested course details (course name, content, duration, price, and start date).",
+        "sendTo": "={{ $fromAI('email', 'Customer email address', 'string') }}",
+        "subject": "={{ $fromAI('subject', 'Email subject including the course name', 'string') }}",
+        "message": "={{ $fromAI('body', 'Formatted email body containing course name, content, duration, price, and start date', 'string') }}",
+        "options": {}
+      },
+      "id": "55d375e2-c6bf-4ddc-9373-b61573290d75",
+      "name": "send_course_email",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.1,
+      "position": [
+        32,
+        128
+      ],
+      "webhookId": "2d2d4345-8ccb-40f6-b4b6-dd1dd7e8151b"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Checks Google Calendar between start_time and end_time to see if any events already exist. If no events are returned, the slot is free.",
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list"
+        },
+        "options": {}
+      },
+      "id": "67397bc7-4488-458f-b6df-1757e7944694",
+      "name": "check_calendar_availability",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        176,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Creates a confirmed center visit event on Google Calendar. Call ONLY after checking availability AND receiving explicit customer confirmation.",
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list"
+        },
+        "start": "={{ $fromAI('start_time', 'ISO 8601 start timestamp of the visit', 'string') }}",
+        "end": "={{ $fromAI('end_time', 'ISO 8601 end timestamp (30 minutes after start_time)', 'string') }}",
+        "additionalFields": {
+          "description": "={{ 'Customer Name: ' + $fromAI('customer_name', 'Full name', 'string') + '\\nPhone: ' + $fromAI('phone', 'Phone number', 'string') + '\\nEmail: ' + $fromAI('email', 'Email address', 'string') }}",
+          "summary": "={{ 'Center Visit - ' + $fromAI('customer_name', 'Customer full name', 'string') }}"
+        }
+      },
+      "id": "56a31601-8340-412e-bd64-596e5c92fc19",
+      "name": "create_calendar_event",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        320,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Logs a confirmed center visit booking into the Appointments tab in Google Sheets. Call ONLY after explicit customer confirmation.",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Appointments",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "customer_name": "={{ $fromAI('customer_name', 'Customer full name', 'string') }}",
+            "email": "={{ $fromAI('email', 'Customer email address', 'string') }}",
+            "phone": "={{ $fromAI('phone', 'Customer phone number', 'string') }}",
+            "preferred_date": "={{ $fromAI('preferred_date', 'Visit date (YYYY-MM-DD)', 'string') }}",
+            "preferred_time": "={{ $fromAI('preferred_time', 'Visit time (e.g., 14:00)', 'string') }}",
+            "status": "Confirmed"
+          }
+        },
+        "options": {}
+      },
+      "id": "cf1fbf7d-e7e9-4a3d-9ee7-d2e45f06d877",
+      "name": "log_appointment",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.5,
+      "position": [
+        464,
+        128
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "get_courses": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "send_course_email": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "check_calendar_availability": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "create_calendar_event": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "log_appointment": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "d8783c80-f0c3-4ad1-a834-e719742a1ba3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4ad333cedd552c0ce53eeee832d481e04062fafbc3365e8174788b0580148565"
+  },
+  "nodeGroups": [],
+  "id": "EXngHoe7OSE7tmPo",
+  "tags": []
+}
